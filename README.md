@@ -1,70 +1,74 @@
-<!-- spiced -->
 <p align="center">
-  <img src="docs/banner.svg" alt="model-router-skill" width="100%">
+  <img src="docs/banner.svg" alt="model-router-skill — Three-Tier Model Routing for Claude Code" width="100%">
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/claude%20code-skill-8b5cf6?style=for-the-badge&labelColor=0b0a24" alt="claude%20code">
-  <img src="https://img.shields.io/badge/tiers-fable%20%E2%80%A2%20opus%20%E2%80%A2%20sonnet-22d3ee?style=for-the-badge&labelColor=0b0a24" alt="tiers">
-  <a href="https://github.com/Vortexyyy/model-router-skill/stargazers"><img src="https://img.shields.io/github/stars/Vortexyyy/model-router-skill?style=for-the-badge&color=facc15&labelColor=0b0a24&logo=github" alt="Stars"></a>
+  <img src="https://img.shields.io/badge/Claude%20Code-Skill-0f172a?style=flat-square&logo=anthropic&logoColor=8b5cf6" alt="Claude Code">
+  <img src="https://img.shields.io/badge/Tiers-Fable%20%E2%80%A2%20Opus%20%E2%80%A2%20Sonnet-0f172a?style=flat-square" alt="Fable Opus Sonnet">
+  <img src="https://img.shields.io/badge/Guard-Quota%20Cutoff-0f172a?style=flat-square&logoColor=22d3ee" alt="Quota Guard">
+  <img src="https://img.shields.io/badge/License-MIT-0f172a?style=flat-square" alt="MIT License">
 </p>
 
-<h3 align="center">A Claude Code skill that picks the right model for every task by difficulty, and guards your Fable usage.</h3>
+<p align="center">
+  <strong>Automatic three-tier model routing for Claude Code with built-in Fable quota protection.</strong><br>
+  Classifies delegated work by observable complexity signals and falls back gracefully before hitting rate limits.
+</p>
 
-<p align="center"><b>⭐ Like it? <a href="https://github.com/Vortexyyy/model-router-skill/stargazers">Drop a star</a>. It's free, takes a second, and helps others find it. ⭐</b></p>
+<p align="center">
+  <a href="#routing-tiers">Routing Tiers</a> •
+  <a href="#fable-usage-guard">Usage Guard</a> •
+  <a href="#installation">Installation</a> •
+  <a href="#customization">Customization</a> •
+  <a href="#related">Related</a>
+</p>
 
 ---
 
-A [Claude Code](https://claude.com/claude-code) skill that picks which model should handle a task, based on difficulty, whenever work is being delegated to a subagent.
+## Routing Tiers
 
-| Tier | Model | `Agent` `model` value |
-| --- | --- | --- |
-| Very hard | Fable 5.2 (5.1 as fallback where selectable) | `fable` |
-| Hard / medium | Opus 5.5 | `opus` |
-| Easy / light | Sonnet | `sonnet` |
+Whenever work is delegated to a subagent (or invoked directly via `/model-router`), the skill evaluates observable signals — files touched, ambiguity, cross-cutting reasoning, risk, and context size — and assigns the appropriate tier:
 
-## What it does
+| Tier | Model | `Agent` Alias | Boundary Policy |
+| --- | --- | --- | --- |
+| **Very Hard** | Fable 5.2 *(5.1 fallback)* | `fable` | Guarded by `FABLE_USAGE_CUTOFF` (`45%`). |
+| **Hard / Medium** | Opus 5.5 | `opus` | Default fallback when Fable is capped or boundary is unclear. |
+| **Easy / Light** | Sonnet | `sonnet` | Mechanical edits, lookups, formatting, isolated fixes. |
 
-- Classifies a task with a short rubric built on observable signals: files touched, ambiguity, cross-cutting reasoning, risk, and context size.
-- Maps the tier to a model and delegates with the `Agent` tool.
-- Rounds **up** on a boundary when a wrong answer would be costly.
-- Reports which model handled which part, and flags any substitution.
+## Fable Usage Guard
 
-## Fable usage guard
-
-Fable is skipped once usage reaches a cutoff (`FABLE_USAGE_CUTOFF = 45` percent, triggered at `>=`). Two figures are read with the Claude Code desktop app's `get_usage` tool: the account's rolling 5-hour limit and Fable's weekly limit. If **either** is at or above the cutoff, very-hard tasks fall back to Opus, then Sonnet. Fable resumes automatically once both drop below the cutoff. If usage can't be read (for example outside the desktop app), Fable stays allowed and the routing note says "usage unknown". The cutoff constant and a table of check scenarios live in `SKILL.md`.
-
-## Install
-
-Skills live in `~/.claude/skills/<name>/SKILL.md`.
-
-```bash
-git clone https://github.com/Vortexyyy/model-router-skill ~/.claude/skills/model-router
+```mermaid
+flowchart TD
+  A["Very-Hard Task"] --> B{"Read get_usage()<br/>5h Limit or Weekly Limit >= 45%?"}
+  B -->|No / Usage Unknown| F["Dispatch to Fable"]
+  B -->|Yes| O["Fall back to Opus → Sonnet"]
 ```
 
-Start a new Claude Code session. The skill triggers when a task is being delegated or a model has to be chosen, and can also be called as `/model-router`.
+- Reads both the account's rolling **5-hour limit** and **Fable's weekly limit** via the Claude Code desktop app's `get_usage` tool.
+- If **either** figure reaches `FABLE_USAGE_CUTOFF` (`45%`), very-hard tasks automatically fall back to `opus` (then `sonnet`) until usage drops below the threshold.
+- Outside the desktop app where `get_usage` is unavailable, Fable remains allowed and the routing summary notes `usage unknown`.
 
-## Model identifier notes
+## Installation
 
-- The `Agent` tool accepts only the aliases `sonnet`, `opus`, `haiku` and `fable`, which resolve to the **latest** model of each family. Older versions such as Sonnet 4.6 or Fable 5.1 cannot be pinned through it.
-- If you need a specific version, pass a full model ID where your host allows it (for example `claude-sonnet-4-6` or `claude-fable-5-1`), and edit the mapping table in `SKILL.md`.
-- Model names and aliases change over time. Check them against your own environment before relying on them.
+```bash
+git clone https://github.com/Vortexyyy/model-router-skill.git ~/.claude/skills/model-router
+```
 
-## Customize
+Start a new Claude Code session. The skill triggers automatically during delegation and can also be called explicitly via `/model-router`.
 
-Edit `SKILL.md`: the rubric, the tier-to-model table and the boundary rule are plain Markdown.
+## Customization
+
+Everything lives in plain Markdown inside [`SKILL.md`](SKILL.md) — edit `FABLE_USAGE_CUTOFF`, the difficulty rubric, or the tier-to-model mapping table to match your environment.
+
+> [!NOTE]
+> The `Agent` tool accepts family aliases (`sonnet`, `opus`, `haiku`, `fable`) that resolve to the latest model in each family. Pin explicit model IDs only where your host supports them.
+
+## Related
+
+| Repository | Purpose |
+| --- | --- |
+| [**opus-sonnet-skill**](https://github.com/Vortexyyy/opus-sonnet-skill) | Explicit `/opus-sonnet` slash command for lightweight two-tier routing. |
+| [**agent-skills**](https://github.com/Vortexyyy/agent-skills) | Five focused workflow skills for Claude Code and Codex. |
 
 ## License
 
-MIT
-
-
-## 💜 Support
-
-- ⭐ **[Star this repo](https://github.com/Vortexyyy/model-router-skill/stargazers)** so more people can find it.
-- 🐛 **[Open an issue](https://github.com/Vortexyyy/model-router-skill/issues)** for bugs or ideas.
-- 📣 Share it with a friend.
-
-<p align="center">
-  <a href="https://github.com/Vortexyyy/model-router-skill/stargazers"><img src="https://img.shields.io/badge/%E2%AD%90%20Star%20model--router--skill-8b5cf6?style=for-the-badge&labelColor=0b0a24" alt="Star"></a>
-</p>
+MIT — see [`LICENSE`](LICENSE).
